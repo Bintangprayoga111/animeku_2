@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      // Saat pendaftaran pertama, klien tidak boleh mengaktifkan Premium sendiri.
+      allow create: if isOwner(uid)
+        && request.resource.data.isPremium == false
+        && request.resource.data.premiumUntil == null;
+
+      // Pengguna tidak boleh mengubah isPremium atau premiumUntil dari aplikasi.
+      allow update: if isOwner(uid)
+        && request.resource.data.isPremium == resource.data.isPremium
+        && request.resource.data.premiumUntil == resource.data.premiumUntil;
+
+      allow delete: if false;
+
+      match /favorites/{animeId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /history/{animeId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /watched_xp_logs/{episodeKey} {
+        allow read, create: if isOwner(uid);
+        allow update, delete: if false;
+      }
+    }
+
+    match /anime_meta/{animeId} {
+      allow read: if true;
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null
+          && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if request.auth != null
+          && resource.data.uid == request.auth.uid;
+      }
+
+      match /ratings/{uid} {
+        allow read: if true;
+        allow write: if isOwner(uid)
+          && request.resource.data.score >= 1
+          && request.resource.data.score <= 5;
+      }
+    }
+  }
+}
